@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../../core/util/app_logger.dart';
 import '../../../activity/domain/entity/activity.dart';
+import '../../../activity/presentation/activity_page.dart';
 import '../../../activity/presentation/controller/activity_controller.dart';
 
-import '../../../home/presentation/pages/activity_page.dart';
 import '../controller/group_controller.dart';
 
 class RecentActivityWidget extends StatefulWidget {
