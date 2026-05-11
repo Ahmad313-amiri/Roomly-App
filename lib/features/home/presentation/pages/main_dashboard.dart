@@ -1,5 +1,3 @@
-// lib/features/home/presentation/pages/main_dashboard.dart
-
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -11,7 +9,6 @@ import '../../../activity/presentation/controller/activity_controller.dart';
 import '../../../activity/domain/entity/activity.dart';
 import '../../../groups/presentation/controller/group_controller.dart';
 import '../widgets/owed_card.dart';
-
 
 class MainDashboard extends StatefulWidget {
   const MainDashboard({super.key});
@@ -44,36 +41,55 @@ class _MainDashboardState extends State<MainDashboard> {
 
     groupController.fetchGroups(initialLoad: true).catchError((e) {
       if (mounted) setState(() => _groupsLoadError = true);
-      AppLogger.e('Dashboard groups fetch error', e);
+      AppLogger.e('Dashboard groups fetch error');
     });
 
+    // fetchAllActivities
     activityController.fetchAllActivities(initialLoad: true).catchError((e) {
       if (mounted) setState(() => _activitiesLoadError = true);
-      AppLogger.e('Dashboard activities fetch error', e);
+      AppLogger.e('Dashboard activities fetch error');
     });
   }
 
   Future<void> _onRefresh() async {
     try {
+      if (mounted) {
+        setState(() {
+          _groupsLoadError = false;
+          _activitiesLoadError = false;
+        });
+      }
       await Future.wait([
         groupController.refreshGroups(),
         activityController.refreshAll(),
       ]);
-      setState(() {
-        _groupsLoadError = false;
-        _activitiesLoadError = false;
-      });
-      ErrorHandler.showSuccess('Refreshed', 'Dashboard updated');
+      if (mounted) ErrorHandler.showSuccess('Refreshed', 'Dashboard updated');
     } catch (e) {
       AppLogger.e('Refresh error', e);
-      ErrorHandler.handleError('Refresh Failed', ErrorHandler.getUserFriendlyException(e));
+      ErrorHandler.handleError(
+          'Refresh Failed', ErrorHandler.getUserFriendlyException(e));
     }
   }
 
+  //  refresh
   Future<void> _reloadAfterReturn() async {
-    // Small delay to allow Firestore to commit the new data
+    if (!mounted) return;
     await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
     await activityController.fetchAllActivities(initialLoad: false);
+  }
+
+  String _formatRelativeDate(DateTime date) {
+    final now = DateTime.now();
+    final diff = now.difference(date);
+    if (diff.inDays == 0) return 'Today';
+    if (diff.inDays == 1) return 'Yesterday';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    if (diff.inDays < 30) {
+      final w = (diff.inDays / 7).floor();
+      return '$w week${w > 1 ? 's' : ''} ago';
+    }
+    return '${date.day}/${date.month}/${date.year}';
   }
 
   @override
@@ -85,78 +101,158 @@ class _MainDashboardState extends State<MainDashboard> {
           children: [
             const SizedBox(height: 10),
 
-            // Net Standing Card
+            // ── Net Standing Card ──
             Obx(() {
               final owed = activityController.totalYouAreOwed.value;
               final owe = activityController.totalYouOwe.value;
               final net = owed - owe;
-              final isLoading = activityController.isLoading.value && owed == 0 && owe == 0 && !_activitiesLoadError;
+              final isLoading = activityController.isLoading.value &&
+                  owed == 0 &&
+                  owe == 0 &&
+                  !_activitiesLoadError;
 
               return Container(
-                width: 600,
                 margin: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+                padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.blue,
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('TOTAL NET STANDING', style: TextStyle(color: Colors.grey[200])),
-                      if (_activitiesLoadError)
-                        Text(
-                          'Could not load balance',
-                          style: TextStyle(color: Colors.white70, fontSize: 14),
-                        )
-                      else if (isLoading)
-                        const ShimmerLine(width: 100, height: 24)
-                      else
-                        Text(
-                          '${net >= 0 ? '+' : '-'}\$${net.abs().toStringAsFixed(2)}',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: net >= 0 ? Colors.green : Colors.red,
-                          ),
-                        ),
-                      const SizedBox(height: 15),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(25),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                          child: Container(
-                            width: 200,
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: Colors.white.withOpacity(0.4)),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.trending_up, color: Colors.white),
-                                SizedBox(width: 6),
-                                Text('% increase this month',
-                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                  gradient: const LinearGradient(
+                    colors: [
+                      Color(0xFF3B82F6),
+                      Color(0xFF2563EB),
                     ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.blue.withOpacity(0.2),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+
+                    /// Header
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.account_balance_wallet_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+
+                        const SizedBox(width: 12),
+
+                        Text(
+                          'TOTAL NET STANDING',
+                          style: TextStyle(
+                            color: Colors.grey[200],
+                            fontSize: 12,
+                            letterSpacing: 1.1,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    /// Content
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: _activitiesLoadError
+                          ? const Text(
+                        'Could not load balance',
+                        key: ValueKey('error'),
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                        ),
+                      )
+
+                          : isLoading
+                          ? const ShimmerLine(
+                        width: 120,
+                        height: 28,
+                      )
+
+                          : owed == 0 && owe == 0
+                          ? const Row(
+                        key: ValueKey('settled'),
+                        children: [
+                          Icon(
+                            Icons.check_circle,
+                            color: Colors.greenAccent,
+                            size: 22,
+                          ),
+
+                          SizedBox(width: 8),
+
+                          Text(
+                            'All settled up',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      )
+
+                          : Row(
+                        key: const ValueKey('balance'),
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+
+                          Text(
+                            '${net >= 0 ? '+' : '-'}',
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                              color: net >= 0
+                                  ? Colors.greenAccent
+                                  : Colors.redAccent,
+                            ),
+                          ),
+
+                          Text(
+                            '\$${net.abs().toStringAsFixed(2)}',
+                            style: TextStyle(
+                              fontSize: 32,
+                              height: 1,
+                              fontWeight: FontWeight.bold,
+                              color: net >= 0
+                                  ? Colors.greenAccent
+                                  : Colors.redAccent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               );
             }),
 
-            // Owed Cards
+            // ── Owed Cards ──
             Obx(() {
               final owed = activityController.totalYouAreOwed.value;
               final owe = activityController.totalYouOwe.value;
-              final isLoading = activityController.isLoading.value && owed == 0 && owe == 0 && !_activitiesLoadError;
+              final isLoading = activityController.isLoading.value &&
+                  owed == 0 &&
+                  owe == 0 &&
+                  !_activitiesLoadError;
 
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -188,24 +284,37 @@ class _MainDashboardState extends State<MainDashboard> {
               );
             }),
 
-            // Recent Activity Header
+            // ── Recent Activity Header ──
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              padding:
+              const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Recent Activity',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                  const Text(
+                    'Recent Activity',
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 18),
+                  ),
                   GestureDetector(
-                    onTap: () => Get.to(() => const ActivityScreen()),
-                    child: const Text('View all',
-                        style: TextStyle(color: Colors.blue, fontWeight: FontWeight.bold, fontSize: 15)),
+                    onTap: () async {
+                      // ActivityScreen بدون groupId = همه گروه‌ها
+                      await Get.to(() => const ActivityScreen());
+                      if (mounted) _reloadAfterReturn();
+                    },
+                    child: const Text(
+                      'View all',
+                      style: TextStyle(
+                          color: Colors.blue,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15),
+                    ),
                   ),
                 ],
               ),
             ),
 
-            // Recent Activity List
+            // ── Recent Activity List ──
             Expanded(
               child: Obx(() {
                 if (_activitiesLoadError) {
@@ -213,12 +322,12 @@ class _MainDashboardState extends State<MainDashboard> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                        const Icon(Icons.error_outline,
+                            color: Colors.red, size: 48),
                         const SizedBox(height: 12),
-                        Text(
-                          ErrorHandler.getUserFriendlyException('Failed to load activities'),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.red),
+                        const Text(
+                          'Could not load activities',
+                          style: TextStyle(color: Colors.red),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
@@ -230,23 +339,32 @@ class _MainDashboardState extends State<MainDashboard> {
                     ),
                   );
                 }
-                if (activityController.isLoading.value && activityController.activities.isEmpty) {
+
+                if (activityController.isLoading.value &&
+                    activityController.activities.isEmpty) {
                   return const Center(child: CircularProgressIndicator());
                 }
+
                 final recent = activityController.activities.take(5).toList();
+
                 if (recent.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.inbox, size: 64, color: Colors.grey),
-                        SizedBox(height: 12),
-                        Text('No expenses or settlements found yet.',
-                            style: TextStyle(color: Colors.grey, fontSize: 16)),
+                        Icon(Icons.inbox,
+                            size: 64, color: Colors.grey.shade300),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No activity yet across your groups.',
+                          style: TextStyle(
+                              color: Colors.grey.shade500, fontSize: 15),
+                        ),
                       ],
                     ),
                   );
                 }
+
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: ListView.builder(
@@ -256,10 +374,11 @@ class _MainDashboardState extends State<MainDashboard> {
                       final act = recent[index];
                       return GestureDetector(
                         onTap: () async {
-                          final groupId = act.groupId;
-                          if (groupId.isNotEmpty) {
-                            await Get.toNamed('/group-details', arguments: {'groupId': groupId});
-                            _reloadAfterReturn();
+                          final gId = act.groupId;
+                          if (gId.isNotEmpty) {
+                            await Get.toNamed('/group-details',
+                                arguments: {'groupId': gId});
+                            if (mounted) _reloadAfterReturn();
                           }
                         },
                         child: Container(
@@ -282,13 +401,15 @@ class _MainDashboardState extends State<MainDashboard> {
                             amount: act.amount ?? 0.0,
                             description: act.type == ActivityType.expense
                                 ? (act.description ?? 'Expense')
-                                : '${act.from} → ${act.to}',
+                                : 'Settlement',
                             status: act.status ?? '',
-                            time: _formatRelativeDate(act.date), // ← improved date
+                            time: _formatRelativeDate(act.date),
                             title: act.type == ActivityType.expense
                                 ? (act.description ?? 'Expense')
                                 : 'Settlement',
-                            iconColor: act.type == ActivityType.expense ? Colors.blue : Colors.green,
+                            iconColor: act.type == ActivityType.expense
+                                ? Colors.blue
+                                : Colors.green,
                           ),
                         ),
                       );
@@ -303,29 +424,9 @@ class _MainDashboardState extends State<MainDashboard> {
       ),
     );
   }
-
-  // Improved relative date formatter
-  String _formatRelativeDate(DateTime date) {
-    final now = DateTime.now();
-    final difference = now.difference(date);
-
-    if (difference.inDays == 0) {
-      return 'Today';
-    } else if (difference.inDays == 1) {
-      return 'Yesterday';
-    } else if (difference.inDays < 7) {
-      return '${difference.inDays} days ago';
-    } else if (difference.inDays < 30) {
-      final weeks = (difference.inDays / 7).floor();
-      return '$weeks week${weeks > 1 ? 's' : ''} ago';
-    } else {
-      // fallback to exact date
-      return '${date.day}/${date.month}/${date.year}';
-    }
-  }
 }
 
-// Shimmer widgets (unchanged)
+// ── Shimmer widgets ──
 class ShimmerLine extends StatelessWidget {
   final double width;
   final double height;
